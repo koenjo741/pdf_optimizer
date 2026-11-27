@@ -1,0 +1,1374 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF Rand-Optimierer</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%236366f1'><rect width='24' height='24' rx='6'/></svg>" />
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #131926;
+      --surface-elevated: #1a2233;
+      --border: #263147;
+      --border-active: #6366f1;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #6366f1;
+      --accent-hover: #818cf8;
+      --success: #10b981;
+      --success-bg: rgba(16, 185, 129, 0.12);
+      --danger: #ef4444;
+      --danger-bg: rgba(239, 68, 68, 0.14);
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #151c2c 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 2.5rem 1.25rem;
+      line-height: 1.5;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 940px;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    header {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+
+    header h1 {
+      font-size: 1.85rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      background: linear-gradient(135deg, #f8fafc 0%, #a5b4fc 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    header p {
+      color: var(--text-muted);
+      font-size: 0.95rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.5rem;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35);
+    }
+
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 14px;
+      padding: 2.75rem 1.5rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
+      background: rgba(255, 255, 255, 0.015);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.85rem;
+    }
+
+    .dropzone:hover,
+    .dropzone.dragover {
+      border-color: var(--border-active);
+      background: rgba(99, 102, 241, 0.08);
+      transform: translateY(-1px);
+    }
+
+    .dropzone-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: rgba(99, 102, 241, 0.15);
+      color: var(--accent-hover);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .dropzone-title {
+      font-size: 1.05rem;
+      font-weight: 600;
+    }
+
+    .dropzone-subtitle {
+      font-size: 0.875rem;
+      color: var(--text-muted);
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 1rem;
+      margin-top: 1.25rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--border);
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    .control-group label {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .control-group input[type="number"],
+    .control-group select {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0.5rem 0.65rem;
+      font-size: 0.9rem;
+      outline: none;
+    }
+
+    .control-group input[type="number"]:focus,
+    .control-group select:focus {
+      border-color: var(--accent);
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-top: 1.2rem;
+      font-size: 0.88rem;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .checkbox-row input {
+      accent-color: var(--accent);
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+    }
+
+    .result-panel {
+      display: none;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .result-panel.visible {
+      display: flex;
+    }
+
+    .status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 1rem 1.25rem;
+      border-radius: 12px;
+      background: var(--success-bg);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .status-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+
+    .status-title {
+      font-weight: 600;
+      color: #6ee7b7;
+      font-size: 0.95rem;
+    }
+
+    .status-details {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .actions {
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      border: none;
+      border-radius: 10px;
+      padding: 0.65rem 1.15rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background-color 0.2s ease, transform 0.1s ease, border-color 0.2s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: var(--surface-elevated);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--text-muted);
+    }
+
+    .btn-sm {
+      padding: 0.35rem 0.65rem;
+      font-size: 0.75rem;
+      border-radius: 7px;
+      width: 100%;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.75rem;
+    }
+
+    .section-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .section-hint {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .pages-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+      gap: 0.85rem;
+    }
+
+    .page-thumb {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.6rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.5rem;
+      transition: opacity 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+      position: relative;
+    }
+
+    .page-thumb.excluded {
+      opacity: 0.48;
+      border-style: dashed;
+      border-color: rgba(239, 68, 68, 0.55);
+      background: rgba(239, 68, 68, 0.05);
+    }
+
+    .page-thumb canvas {
+      width: 100%;
+      height: auto;
+      border-radius: 4px;
+      background: #fff;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+
+    .page-thumb-footer {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      align-items: center;
+    }
+
+    .page-thumb-label {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .page-thumb.excluded .page-thumb-label {
+      text-decoration: line-through;
+      color: #fca5a5;
+    }
+
+    .toggle-page-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .toggle-page-btn:hover {
+      border-color: var(--danger);
+      background: var(--danger-bg);
+      color: #fecaca;
+    }
+
+    .page-thumb.excluded .toggle-page-btn {
+      border-color: rgba(16, 185, 129, 0.45);
+      background: var(--success-bg);
+      color: #6ee7b7;
+    }
+
+    .preview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem;
+    }
+
+    .preview-box {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.65rem;
+    }
+
+    .preview-label {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      font-weight: 500;
+      align-self: flex-start;
+    }
+
+    .preview-box canvas {
+      max-width: 100%;
+      height: auto;
+      border-radius: 6px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      background: #fff;
+    }
+
+    .error-banner {
+      display: none;
+      padding: 0.85rem 1rem;
+      border-radius: 10px;
+      background: var(--danger-bg);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+      font-size: 0.9rem;
+    }
+
+    .error-banner.visible {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>PDF Rand-Optimierer</h1>
+      <p>Unschöne Druckränder, Kopf-/Fußzeilen &amp; unerwünschte Seiten entfernen – mit sauberer Paginierung</p>
+    </header>
+
+    <section class="card">
+      <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="PDF hierher ziehen oder auswählen">
+        <div class="dropzone-icon">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <path d="M12 18v-6"></path>
+            <path d="m9 15 3-3 3 3"></path>
+          </svg>
+        </div>
+        <div class="dropzone-title">PDF-Datei hier hineinziehen</div>
+        <div class="dropzone-subtitle">oder klicken, um eine Datei auszuwählen (Verarbeitung lokal im Browser)</div>
+        <input id="fileInput" type="file" accept="application/pdf,.pdf" hidden />
+      </div>
+
+      <div class="controls">
+        <div class="control-group">
+          <label for="cropTop">Rand oben (mm)</label>
+          <input id="cropTop" type="number" min="0" max="80" step="0.1" value="9.5" />
+        </div>
+        <div class="control-group">
+          <label for="cropBottom">Rand unten (mm)</label>
+          <input id="cropBottom" type="number" min="0" max="80" step="0.1" value="10.2" />
+        </div>
+        <div class="control-group">
+          <label for="cropLeft">Rand links (mm)</label>
+          <input id="cropLeft" type="number" min="0" max="80" step="0.1" value="10.4" />
+        </div>
+        <div class="control-group">
+          <label for="cropRight">Rand rechts (mm)</label>
+          <input id="cropRight" type="number" min="0" max="80" step="0.1" value="10.4" />
+        </div>
+        <div class="control-group">
+          <label for="padTop">Abstand oben (mm)</label>
+          <input id="padTop" type="number" min="0" max="50" step="0.5" value="10" />
+        </div>
+        <div class="control-group">
+          <label for="padSide">Abstand links/rechts (mm)</label>
+          <input id="padSide" type="number" min="0" max="50" step="0.5" value="12" />
+        </div>
+        <div class="control-group">
+          <label for="photoScale">Foto-Größe (%)</label>
+          <input id="photoScale" type="number" min="40" max="100" step="2" value="72" />
+        </div>
+        <div class="control-group">
+          <label for="paginationFormat">Paginierungs-Format</label>
+          <select id="paginationFormat">
+            <option value="slash" selected>1 / N</option>
+            <option value="de">Seite 1 von N</option>
+            <option value="num">1</option>
+          </select>
+        </div>
+        <label class="checkbox-row">
+          <input id="detectTopChrome" type="checkbox" checked />
+          <span>Archiv-/Nav-Banner auf Seite 1 entfernen</span>
+        </label>
+        <label class="checkbox-row">
+          <input id="protectText" type="checkbox" checked />
+          <span>Text &amp; Bildunterschriften vor Beschnitt schützen</span>
+        </label>
+        <label class="checkbox-row">
+          <input id="fixOrphanCaptions" type="checkbox" checked />
+          <span>Bildunterschrift auf Foto-Seite halten</span>
+        </label>
+        <label class="checkbox-row">
+          <input id="enablePagination" type="checkbox" checked />
+          <span>Paginierung hinzufügen</span>
+        </label>
+      </div>
+    </section>
+
+    <div id="errorBanner" class="error-banner" role="alert"></div>
+
+    <section id="resultPanel" class="card result-panel">
+      <div class="status-bar">
+        <div class="status-meta">
+          <span id="statusTitle" class="status-title">PDF erfolgreich optimiert</span>
+          <span id="statusDetails" class="status-details"></span>
+        </div>
+        <div class="actions">
+          <button id="reprocessBtn" class="btn btn-secondary" type="button">Neu berechnen</button>
+          <a id="downloadLink" class="btn btn-primary" download="optimiert.pdf" href="#">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            Optimiertes PDF herunterladen
+          </a>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-header">
+          <div>
+            <div class="section-title">Seitenvorschau &amp; Seitenauswahl</div>
+            <div class="section-hint">Unerwünschte Seiten (z. B. Werbung) einzeln ausblenden – die Paginierung passt sich automatisch an.</div>
+          </div>
+          <button id="restoreAllBtn" class="btn btn-secondary btn-sm" type="button" style="width: auto; display: none;">Alle einblenden</button>
+        </div>
+        <div id="pagesGrid" class="pages-grid"></div>
+      </div>
+
+      <div>
+        <div class="section-header">
+          <div class="section-title">Detailvergleich (erste aktive Seite)</div>
+        </div>
+        <div class="preview-grid">
+          <div class="preview-box">
+            <span id="beforeLabel" class="preview-label">Original (Seite 1)</span>
+            <canvas id="previewBefore"></canvas>
+          </div>
+          <div class="preview-box">
+            <span id="afterLabel" class="preview-label">Optimiert (Seite 1)</span>
+            <canvas id="previewAfter"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+    }
+
+    const MM_TO_PT = 72 / 25.4;
+
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const resultPanel = document.getElementById("resultPanel");
+    const errorBanner = document.getElementById("errorBanner");
+    const statusTitle = document.getElementById("statusTitle");
+    const statusDetails = document.getElementById("statusDetails");
+    const downloadLink = document.getElementById("downloadLink");
+    const reprocessBtn = document.getElementById("reprocessBtn");
+    const restoreAllBtn = document.getElementById("restoreAllBtn");
+    const pagesGrid = document.getElementById("pagesGrid");
+    const previewBefore = document.getElementById("previewBefore");
+    const previewAfter = document.getElementById("previewAfter");
+    const beforeLabel = document.getElementById("beforeLabel");
+    const afterLabel = document.getElementById("afterLabel");
+
+    const cropInputs = {
+      top: document.getElementById("cropTop"),
+      bottom: document.getElementById("cropBottom"),
+      left: document.getElementById("cropLeft"),
+      right: document.getElementById("cropRight"),
+      padTop: document.getElementById("padTop"),
+      padSide: document.getElementById("padSide"),
+      photoScale: document.getElementById("photoScale"),
+      detectTopChrome: document.getElementById("detectTopChrome"),
+      protectText: document.getElementById("protectText"),
+      fixOrphanCaptions: document.getElementById("fixOrphanCaptions"),
+      enablePagination: document.getElementById("enablePagination"),
+      paginationFormat: document.getElementById("paginationFormat"),
+    };
+
+    const ARCHIVE_CHROME_KEYWORDS = [
+      "archive.today",
+      "archive.ph",
+      "webpage capture",
+      "gespeichert von",
+      "alle mementos",
+      "download .zip",
+      "kauf mir einen kaffee",
+      "wayback machine",
+    ];
+
+    const NAV_CHROME_KEYWORDS = [
+      "anmelden",
+      "sign in",
+      "login",
+      "abonnieren",
+      "subscribe",
+    ];
+
+    let currentFileName = "";
+    let currentInputBytes = null;
+    let totalSourcePages = 0;
+    let excludedPages = new Set();
+    let currentDownloadUrl = null;
+    let contentBoundsCache = null;
+    let rebuildTimer = null;
+
+    function mmToPt(mm) {
+      return Math.max(0, Number(mm) || 0) * MM_TO_PT;
+    }
+
+    function showError(message) {
+      errorBanner.textContent = message;
+      errorBanner.classList.add("visible");
+    }
+
+    function clearError() {
+      errorBanner.textContent = "";
+      errorBanner.classList.remove("visible");
+    }
+
+    function formatPageLabel(pageNumber, totalPages, format) {
+      if (format === "de") return `Seite ${pageNumber} von ${totalPages}`;
+      if (format === "num") return `${pageNumber}`;
+      return `${pageNumber} / ${totalPages}`;
+    }
+
+    function getCropSettings() {
+      const scalePct = Math.min(100, Math.max(40, Number(cropInputs.photoScale.value) || 72));
+      return {
+        top: mmToPt(cropInputs.top.value),
+        bottom: mmToPt(cropInputs.bottom.value),
+        left: mmToPt(cropInputs.left.value),
+        right: mmToPt(cropInputs.right.value),
+        padTop: mmToPt(cropInputs.padTop.value),
+        padSide: mmToPt(cropInputs.padSide.value),
+        padBottom: mmToPt(12),
+        photoScale: scalePct / 100,
+        detectTopChrome: cropInputs.detectTopChrome.checked,
+        protectText: cropInputs.protectText.checked,
+        fixOrphanCaptions: cropInputs.fixOrphanCaptions.checked,
+        addPagination: cropInputs.enablePagination.checked,
+        paginationFormat: cropInputs.paginationFormat.value,
+      };
+    }
+
+    function mulMatrix(m1, m2) {
+      return [
+        m1[0] * m2[0] + m1[2] * m2[1],
+        m1[1] * m2[0] + m1[3] * m2[1],
+        m1[0] * m2[2] + m1[2] * m2[3],
+        m1[1] * m2[2] + m1[3] * m2[3],
+        m1[0] * m2[4] + m1[2] * m2[5] + m1[4],
+        m1[1] * m2[4] + m1[3] * m2[5] + m1[5],
+      ];
+    }
+
+    async function findPrimaryPhotoTopDown(pdfJsPage, cropTopDown, pageHeight) {
+      const opList = await pdfJsPage.getOperatorList();
+      const OPS = pdfjsLib.OPS;
+      const stack = [];
+      let ctm = [1, 0, 0, 1, 0, 0];
+      let best = null;
+      let bestArea = 0;
+
+      for (let i = 0; i < opList.fnArray.length; i++) {
+        const fn = opList.fnArray[i];
+        const args = opList.argsArray[i];
+
+        if (fn === OPS.save) {
+          stack.push(ctm.slice());
+        } else if (fn === OPS.restore) {
+          if (stack.length > 0) ctm = stack.pop();
+        } else if (fn === OPS.transform) {
+          ctm = mulMatrix(ctm, args);
+        } else if (
+          fn === OPS.paintImageXObject ||
+          fn === OPS.paintInlineImageXObject ||
+          fn === OPS.paintJpegXObject
+        ) {
+          const w = Math.hypot(ctm[0], ctm[1]);
+          const h = Math.hypot(ctm[2], ctm[3]);
+          if (w > 240 && h > 140) {
+            const x0 = Math.max(cropTopDown.x0, Math.min(ctm[4], ctm[4] + ctm[0]));
+            const x1 = Math.min(cropTopDown.x1, Math.max(ctm[4], ctm[4] + ctm[0]));
+            const yBotPdf = Math.min(ctm[5], ctm[5] + ctm[3]);
+            const yTopPdf = Math.max(ctm[5], ctm[5] + ctm[3]);
+            const y0 = Math.max(cropTopDown.y0, pageHeight - yTopPdf);
+            const y1 = Math.min(cropTopDown.y1, pageHeight - yBotPdf);
+            if (x1 > x0 + 100 && y1 > y0 + 100) {
+              const area = (x1 - x0) * (y1 - y0);
+              if (area > bestArea) {
+                bestArea = area;
+                best = { x0, y0, x1, y1, width: x1 - x0, height: y1 - y0 };
+              }
+            }
+          }
+        }
+      }
+      return best;
+    }
+
+    function groupCaptionLines(rawLines) {
+      if (rawLines.length === 0) return { bodyText: "", creditText: null };
+      const last = rawLines[rawLines.length - 1];
+      if (rawLines.length > 1 && last.h <= 7.8 && last.text.length < 55) {
+        return {
+          bodyText: rawLines.slice(0, -1).map((l) => l.text).join(" "),
+          creditText: last.text,
+        };
+      }
+      return {
+        bodyText: rawLines.map((l) => l.text).join(" "),
+        creditText: null,
+      };
+    }
+
+    async function extractInlineCaption(pdfJsPage, photoRect, cropTopDown) {
+      const vp = pdfJsPage.getViewport({ scale: 1.0 });
+      const textContent = await pdfJsPage.getTextContent();
+      const items = textContent.items
+        .filter((it) => it.str && it.str.trim())
+        .map((it) => {
+          const h = it.height || Math.abs(it.transform[3]) || 10;
+          const y1 = vp.height - it.transform[5];
+          const y0 = y1 - h;
+          return { x0: it.transform[4], y0, y1, h, text: it.str.trim() };
+        })
+        .sort((a, b) => a.y0 - b.y0);
+
+      const rawLines = [];
+      let lastY1 = photoRect.y1;
+      for (const it of items) {
+        if (it.y0 < photoRect.y1 - 2 || it.y1 > cropTopDown.y1) continue;
+        if (it.y0 <= lastY1 + 22 && it.x0 < 85 && it.h <= 11.5) {
+          rawLines.push({ h: it.h, text: it.text });
+          lastY1 = Math.max(lastY1, it.y1);
+        } else {
+          break;
+        }
+      }
+
+      if (rawLines.length === 0) return null;
+      const { bodyText, creditText } = groupCaptionLines(rawLines);
+      return { bodyText, creditText, endY: lastY1 };
+    }
+
+    function wrapTextLines(text, font, fontSize, maxWidth) {
+      const words = text.split(/\s+/).filter(Boolean);
+      const lines = [];
+      let current = "";
+      for (const word of words) {
+        const candidate = current ? `${current} ${word}` : word;
+        if (current && font.widthOfTextAtSize(candidate, fontSize) > maxWidth) {
+          lines.push(current);
+          current = word;
+        } else {
+          current = candidate;
+        }
+      }
+      if (current) lines.push(current);
+      return lines;
+    }
+
+    function drawWrappedCaption(outPage, font, x, topY, targetH, width, bodyText, creditText) {
+      let cursorFromTop = topY;
+      if (bodyText) {
+        const lines = wrapTextLines(bodyText, font, 8.0, width);
+        for (const line of lines) {
+          outPage.drawText(line, {
+            x,
+            y: targetH - cursorFromTop - 7,
+            size: 8.0,
+            font,
+            color: PDFLib.rgb(0.3, 0.3, 0.3),
+          });
+          cursorFromTop += 10.5;
+        }
+        cursorFromTop += 2;
+      }
+      if (creditText) {
+        const lines = wrapTextLines(creditText, font, 6.8, width);
+        for (const line of lines) {
+          outPage.drawText(line, {
+            x,
+            y: targetH - cursorFromTop - 6,
+            size: 6.8,
+            font,
+            color: PDFLib.rgb(0.42, 0.42, 0.42),
+          });
+          cursorFromTop += 9.5;
+        }
+      }
+      return cursorFromTop;
+    }
+
+    async function detectOrphanedCaption(pdfJsDoc, srcIdx, cropTopDown, photoRect, nextBaseTopY) {
+      if (!photoRect || srcIdx + 1 >= pdfJsDoc.numPages) return null;
+      if (photoRect.y1 < cropTopDown.y1 - 80) return null;
+
+      const curPage = await pdfJsDoc.getPage(srcIdx + 1);
+      const curVp = curPage.getViewport({ scale: 1.0 });
+      const curText = await curPage.getTextContent();
+      const hasBelowText = curText.items.some((it) => {
+        if (!it.str || !it.str.trim()) return false;
+        const h = it.height || Math.abs(it.transform[3]) || 10;
+        const y1 = curVp.height - it.transform[5];
+        const y0 = y1 - h;
+        return y0 >= photoRect.y1 - 2 && y1 <= cropTopDown.y1;
+      });
+      if (hasBelowText) return null;
+
+      const nextPage = await pdfJsDoc.getPage(srcIdx + 2);
+      const nextVp = nextPage.getViewport({ scale: 1.0 });
+      const nextText = await nextPage.getTextContent();
+      const items = nextText.items
+        .filter((it) => it.str && it.str.trim())
+        .map((it) => {
+          const h = it.height || Math.abs(it.transform[3]) || 10;
+          const y1 = nextVp.height - it.transform[5];
+          const y0 = y1 - h;
+          return { x0: it.transform[4], y0, y1, h, text: it.str.trim() };
+        })
+        .sort((a, b) => a.y0 - b.y0);
+
+      const capItems = [];
+      let nextBodyTop = null;
+      for (const it of items) {
+        if (it.y1 <= nextBaseTopY) continue;
+        if (it.y0 < nextBaseTopY + 40 && it.x0 < 85 && it.h <= 11.5) {
+          capItems.push(it);
+        } else {
+          nextBodyTop = it.y0;
+          break;
+        }
+      }
+
+      if (capItems.length === 0) return null;
+      const lastCapY1 = capItems[capItems.length - 1].y1;
+      if (nextBodyTop !== null && nextBodyTop - lastCapY1 < 15) return null;
+
+      const { bodyText, creditText } = groupCaptionLines(
+        capItems.map((it) => ({ h: it.h, text: it.text })),
+      );
+      const newNextTop = nextBodyTop !== null ? nextBodyTop - 8 : lastCapY1 + 10;
+      return {
+        bodyText,
+        creditText,
+        nextPageTopY: Math.min(newNextTop, lastCapY1 + 14),
+      };
+    }
+
+    async function computeSafeHorizontalBounds(inputBytes, page1TopCrop, defaultTopCrop, bottomCrop) {
+      if (!window.pdfjsLib) return null;
+
+      const pdf = await pdfjsLib.getDocument({ data: inputBytes.slice() }).promise;
+      let minLeft = Infinity;
+      let minRightMargin = Infinity;
+
+      for (let pNum = 1; pNum <= pdf.numPages; pNum++) {
+        if (excludedPages.has(pNum - 1)) continue;
+        const page = await pdf.getPage(pNum);
+        const viewport = page.getViewport({ scale: 1.0 });
+        const textContent = await page.getTextContent();
+        const topLimit = pNum === 1 ? page1TopCrop : defaultTopCrop;
+        const bottomLimit = viewport.height - bottomCrop;
+
+        for (const it of textContent.items) {
+          if (!it.str || !it.str.trim()) continue;
+          const h = it.height || Math.abs(it.transform[3]) || 10;
+          const y1 = viewport.height - it.transform[5];
+          const y0 = y1 - h;
+          // Ignore text already cropped away by top/bottom margins or top chrome
+          if (y1 <= topLimit + 2 || y0 >= bottomLimit - 2) continue;
+
+          const x0 = it.transform[4];
+          const x1 = x0 + (it.width || 0);
+          if (x0 > 0) minLeft = Math.min(minLeft, x0);
+          if (x1 > 0 && x1 < viewport.width) {
+            minRightMargin = Math.min(minRightMargin, viewport.width - x1);
+          }
+        }
+      }
+
+      return {
+        maxSafeLeft: Number.isFinite(minLeft) ? Math.max(0, minLeft - 3) : null,
+        maxSafeRight: Number.isFinite(minRightMargin) ? Math.max(0, minRightMargin - 3) : null,
+      };
+    }
+
+    async function detectTopChromeBottom(inputBytes, baseTopY) {
+      if (!window.pdfjsLib) return baseTopY;
+      const pdf = await pdfjsLib.getDocument({ data: inputBytes.slice() }).promise;
+      const page = await pdf.getPage(1);
+      const viewport = page.getViewport({ scale: 1.0 });
+      const textContent = await page.getTextContent();
+
+      const items = textContent.items
+        .filter((it) => it.str && it.str.trim().length > 0)
+        .map((it) => {
+          const h = it.height || Math.abs(it.transform[3]) || 10;
+          const y1 = viewport.height - it.transform[5];
+          const y0 = y1 - h;
+          return { y0, y1, text: it.str.trim() };
+        })
+        .sort((a, b) => a.y0 - b.y0);
+
+      let chromeBottom = baseTopY;
+      let foundArchive = false;
+
+      for (const item of items) {
+        if (item.y1 <= baseTopY || item.y0 > 140) continue;
+        const lower = item.text.toLowerCase();
+        if (ARCHIVE_CHROME_KEYWORDS.some((kw) => lower.includes(kw))) {
+          foundArchive = true;
+          chromeBottom = Math.max(chromeBottom, item.y1);
+        }
+      }
+
+      if (foundArchive) {
+        for (const item of items) {
+          if (item.y0 > baseTopY && item.y0 <= chromeBottom + 14) {
+            chromeBottom = Math.max(chromeBottom, item.y1);
+          }
+        }
+      }
+
+      const navSearchLimit = chromeBottom + 55;
+      let candidateNavBottom = chromeBottom;
+      let nextContentTop = null;
+
+      for (const item of items) {
+        if (item.y1 <= chromeBottom + 2) continue;
+        if (item.y0 <= navSearchLimit && item.y1 - item.y0 <= 22) {
+          const lower = item.text.toLowerCase();
+          if (NAV_CHROME_KEYWORDS.some((kw) => lower.includes(kw)) || item.text.length <= 40) {
+            candidateNavBottom = Math.max(candidateNavBottom, item.y1);
+            continue;
+          }
+        }
+        if (item.y0 > candidateNavBottom) {
+          nextContentTop = item.y0;
+          break;
+        }
+      }
+
+      if (
+        candidateNavBottom > chromeBottom &&
+        nextContentTop !== null &&
+        nextContentTop - candidateNavBottom >= 20
+      ) {
+        chromeBottom = candidateNavBottom;
+      }
+
+      if (chromeBottom > baseTopY) {
+        if (nextContentTop !== null && nextContentTop > chromeBottom + 12) {
+          return Math.min(chromeBottom + 14, nextContentTop - 8);
+        }
+        return chromeBottom + 10;
+      }
+
+      return baseTopY;
+    }
+
+    async function renderPageToCanvas(pdfBytes, pageNumber, canvas, scale = 0.75) {
+      if (!window.pdfjsLib) return;
+      const pdf = await pdfjsLib.getDocument({ data: pdfBytes }).promise;
+      const page = await pdf.getPage(pageNumber);
+      const viewport = page.getViewport({ scale });
+      const ctx = canvas.getContext("2d");
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      await page.render({ canvasContext: ctx, viewport }).promise;
+    }
+
+    async function renderAllThumbnails(inputBytes) {
+      pagesGrid.innerHTML = "";
+      if (!window.pdfjsLib) return;
+
+      const pdf = await pdfjsLib.getDocument({ data: inputBytes.slice() }).promise;
+      totalSourcePages = pdf.numPages;
+
+      for (let i = 0; i < totalSourcePages; i++) {
+        const pageNum = i + 1;
+        const card = document.createElement("div");
+        card.className = "page-thumb";
+        card.dataset.pageIndex = String(i);
+
+        const canvas = document.createElement("canvas");
+        const footer = document.createElement("div");
+        footer.className = "page-thumb-footer";
+
+        const label = document.createElement("span");
+        label.className = "page-thumb-label";
+        label.textContent = `Seite ${pageNum}`;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn btn-sm toggle-page-btn";
+        btn.textContent = "Ausblenden";
+        btn.addEventListener("click", () => togglePageExclusion(i));
+
+        footer.appendChild(label);
+        footer.appendChild(btn);
+        card.appendChild(canvas);
+        card.appendChild(footer);
+        pagesGrid.appendChild(card);
+
+        const page = await pdf.getPage(pageNum);
+        const viewport = page.getViewport({ scale: 0.28 });
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+      }
+    }
+
+    function syncThumbnailStates() {
+      const cards = pagesGrid.querySelectorAll(".page-thumb");
+      cards.forEach((card) => {
+        const idx = Number(card.dataset.pageIndex);
+        const isExcluded = excludedPages.has(idx);
+        card.classList.toggle("excluded", isExcluded);
+        const btn = card.querySelector(".toggle-page-btn");
+        if (btn) {
+          btn.textContent = isExcluded ? "Einblenden" : "Ausblenden";
+        }
+      });
+      restoreAllBtn.style.display = excludedPages.size > 0 ? "inline-flex" : "none";
+    }
+
+    async function togglePageExclusion(pageIndex) {
+      clearError();
+      if (excludedPages.has(pageIndex)) {
+        excludedPages.delete(pageIndex);
+      } else {
+        if (excludedPages.size >= totalSourcePages - 1) {
+          showError("Mindestens eine Seite muss im PDF verbleiben.");
+          return;
+        }
+        excludedPages.add(pageIndex);
+      }
+      syncThumbnailStates();
+      await rebuildOptimizedPdf();
+    }
+
+    async function optimizePdfBytes(inputBytes, settings) {
+      const srcDoc = await PDFLib.PDFDocument.load(inputBytes);
+      const outDoc = await PDFLib.PDFDocument.create();
+      const font = await outDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+      const pages = srcDoc.getPages();
+
+      const includedIndices = [];
+      for (let i = 0; i < pages.length; i++) {
+        if (!excludedPages.has(i)) includedIndices.push(i);
+      }
+
+      let page1TopCrop = settings.top;
+      if (settings.detectTopChrome && pages.length > 0 && !excludedPages.has(0)) {
+        page1TopCrop = await detectTopChromeBottom(inputBytes, settings.top);
+      }
+
+      let effectiveLeft = settings.left;
+      let effectiveRight = settings.right;
+      if (settings.protectText) {
+        const safe = await computeSafeHorizontalBounds(
+          inputBytes,
+          page1TopCrop,
+          settings.top,
+          settings.bottom,
+        );
+        if (safe?.maxSafeLeft !== null) {
+          effectiveLeft = Math.min(effectiveLeft, safe.maxSafeLeft);
+        }
+        if (safe?.maxSafeRight !== null) {
+          effectiveRight = Math.min(effectiveRight, safe.maxSafeRight);
+        }
+      }
+
+      const outputCount = includedIndices.length;
+      const pdfJsDoc = window.pdfjsLib
+        ? await pdfjsLib.getDocument({ data: inputBytes.slice() }).promise
+        : null;
+      const nextTopOverrides = new Map();
+
+      for (let outIdx = 0; outIdx < outputCount; outIdx++) {
+        const srcIdx = includedIndices[outIdx];
+        const srcPage = pages[srcIdx];
+        const { width, height } = srcPage.getSize();
+        const topCrop = nextTopOverrides.has(srcIdx)
+          ? nextTopOverrides.get(srcIdx)
+          : srcIdx === 0
+            ? page1TopCrop
+            : settings.top;
+
+        const cropTopDown = {
+          x0: effectiveLeft,
+          y0: topCrop,
+          x1: Math.max(effectiveLeft + 20, width - effectiveRight),
+          y1: Math.max(topCrop + 20, height - settings.bottom),
+        };
+        const contentW = cropTopDown.x1 - cropTopDown.x0;
+        const origContentH = cropTopDown.y1 - cropTopDown.y0;
+
+        let photoRect = null;
+        let inlineCap = null;
+        if (pdfJsDoc && settings.photoScale < 0.99) {
+          const jsPage = await pdfJsDoc.getPage(srcIdx + 1);
+          photoRect = await findPrimaryPhotoTopDown(jsPage, cropTopDown, height);
+          if (photoRect) {
+            inlineCap = await extractInlineCaption(jsPage, photoRect, cropTopDown);
+          }
+        }
+
+        let orphan = null;
+        if (pdfJsDoc && settings.fixOrphanCaptions && photoRect && !excludedPages.has(srcIdx + 1)) {
+          orphan = await detectOrphanedCaption(
+            pdfJsDoc,
+            srcIdx,
+            cropTopDown,
+            photoRect,
+            settings.top,
+          );
+          if (orphan) {
+            nextTopOverrides.set(srcIdx + 1, orphan.nextPageTopY);
+          }
+        }
+
+        const scale = photoRect ? settings.photoScale : 1;
+        const photoDelta = photoRect ? photoRect.height * (1 - scale) : 0;
+        const orphanExtraH = orphan ? 40 : 0;
+        const inlineExtraH = inlineCap ? 14 : 0;
+        const contentH = origContentH - photoDelta + orphanExtraH + inlineExtraH;
+
+        const targetW = contentW + 2 * settings.padSide;
+        const targetH = contentH + settings.padTop + settings.padBottom;
+        const outPage = outDoc.addPage([targetW, targetH]);
+
+        if (!photoRect) {
+          const cropBox = {
+            left: cropTopDown.x0,
+            bottom: height - cropTopDown.y1,
+            right: cropTopDown.x1,
+            top: height - cropTopDown.y0,
+          };
+          const embedded = await outDoc.embedPage(srcPage, cropBox);
+          outPage.drawPage(embedded, {
+            x: settings.padSide,
+            y: settings.padBottom,
+            width: contentW,
+            height: origContentH,
+          });
+        } else {
+          // Draw top-down bands onto PDF bottom-up coordinates
+          let cursorFromTop = settings.padTop;
+
+          if (photoRect.y0 - 2 > cropTopDown.y0 + 1) {
+            const bandH = photoRect.y0 - 2 - cropTopDown.y0;
+            const embA = await outDoc.embedPage(srcPage, {
+              left: cropTopDown.x0,
+              bottom: height - (photoRect.y0 - 2),
+              right: cropTopDown.x1,
+              top: height - cropTopDown.y0,
+            });
+            outPage.drawPage(embA, {
+              x: settings.padSide,
+              y: targetH - cursorFromTop - bandH,
+              width: contentW,
+              height: bandH,
+            });
+            cursorFromTop += bandH;
+          }
+
+          const newW = photoRect.width * scale;
+          const newH = photoRect.height * scale;
+          const photoX = settings.padSide + (contentW - newW) / 2;
+          const embB = await outDoc.embedPage(srcPage, {
+            left: photoRect.x0,
+            bottom: height - photoRect.y1,
+            right: photoRect.x1,
+            top: height - photoRect.y0,
+          });
+          outPage.drawPage(embB, {
+            x: photoX,
+            y: targetH - cursorFromTop - newH,
+            width: newW,
+            height: newH,
+          });
+          cursorFromTop += newH;
+
+          let belowStartY = photoRect.y1 + 2;
+          if (inlineCap) {
+            cursorFromTop = drawWrappedCaption(
+              outPage,
+              font,
+              photoX,
+              cursorFromTop + 7,
+              targetH,
+              newW,
+              inlineCap.bodyText,
+              inlineCap.creditText,
+            );
+            belowStartY = Math.max(belowStartY, inlineCap.endY + 4);
+          }
+
+          if (cropTopDown.y1 > belowStartY + 2) {
+            const bandH = cropTopDown.y1 - belowStartY;
+            const embC = await outDoc.embedPage(srcPage, {
+              left: cropTopDown.x0,
+              bottom: height - cropTopDown.y1,
+              right: cropTopDown.x1,
+              top: height - belowStartY,
+            });
+            outPage.drawPage(embC, {
+              x: settings.padSide,
+              y: targetH - cursorFromTop - bandH,
+              width: contentW,
+              height: bandH,
+            });
+            cursorFromTop += bandH;
+          }
+
+          if (orphan) {
+            drawWrappedCaption(
+              outPage,
+              font,
+              photoX,
+              cursorFromTop + 7,
+              targetH,
+              newW,
+              orphan.bodyText,
+              orphan.creditText,
+            );
+          }
+        }
+
+        if (settings.addPagination) {
+          const label = formatPageLabel(outIdx + 1, outputCount, settings.paginationFormat);
+          const fontSize = 9.5;
+          const textWidth = font.widthOfTextAtSize(label, fontSize);
+          outPage.drawText(label, {
+            x: (targetW - textWidth) / 2,
+            y: 12,
+            size: fontSize,
+            font,
+            color: PDFLib.rgb(0.38, 0.38, 0.38),
+          });
+        }
+      }
+
+      const outBytes = await outDoc.save();
+      return {
+        outBytes,
+        outputCount,
+        totalCount: pages.length,
+        firstIncludedSrcPage: includedIndices[0] + 1,
+      };
+    }
+
+    async function rebuildOptimizedPdf() {
+      if (!currentInputBytes) return;
+      clearError();
+      statusTitle.textContent = "PDF wird aktualisiert…";
+
+      try {
+        const settings = getCropSettings();
+        const { outBytes, outputCount, totalCount, firstIncludedSrcPage } =
+          await optimizePdfBytes(currentInputBytes, settings);
+
+        if (currentDownloadUrl) {
+          URL.revokeObjectURL(currentDownloadUrl);
+        }
+        const blob = new Blob([outBytes], { type: "application/pdf" });
+        currentDownloadUrl = URL.createObjectURL(blob);
+
+        const baseName = currentFileName.replace(/\.pdf$/i, "");
+        downloadLink.href = currentDownloadUrl;
+        downloadLink.download = `${baseName}_optimiert.pdf`;
+
+        const sizeKb = (outBytes.byteLength / 1024).toFixed(0);
+        const pageSummary =
+          outputCount === totalCount
+            ? `${totalCount} Seiten`
+            : `${outputCount} von ${totalCount} Seiten`;
+
+        statusTitle.textContent = "PDF erfolgreich optimiert";
+        statusDetails.textContent = `${currentFileName} · ${pageSummary} · ${sizeKb} KB`;
+
+        beforeLabel.textContent = `Original (Seite ${firstIncludedSrcPage})`;
+        afterLabel.textContent = `Optimiert (Seite 1 von ${outputCount})`;
+
+        await Promise.all([
+          renderPageToCanvas(currentInputBytes.slice(), firstIncludedSrcPage, previewBefore, 0.75),
+          renderPageToCanvas(outBytes.slice(), 1, previewAfter, 0.75),
+        ]);
+      } catch (err) {
+        console.error(err);
+        showError(`Fehler bei der PDF-Verarbeitung: ${err.message || err}`);
+      }
+    }
+
+    async function processFile(file) {
+      clearError();
+      if (!file) return;
+      if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+        showError("Bitte eine gültige PDF-Datei auswählen oder hineinziehen.");
+        return;
+      }
+
+      currentFileName = file.name;
+      excludedPages.clear();
+      contentBoundsCache = null;
+      statusTitle.textContent = "PDF wird verarbeitet…";
+      statusDetails.textContent = file.name;
+      resultPanel.classList.add("visible");
+
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        currentInputBytes = new Uint8Array(arrayBuffer);
+
+        await renderAllThumbnails(currentInputBytes);
+        syncThumbnailStates();
+        await rebuildOptimizedPdf();
+      } catch (err) {
+        console.error(err);
+        showError(`Fehler beim Laden der PDF-Datei: ${err.message || err}`);
+      }
+    }
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+
+    fileInput.addEventListener("change", (e) => {
+      if (e.target.files && e.target.files[0]) {
+        processFile(e.target.files[0]);
+      }
+    });
+
+    ["dragenter", "dragover"].forEach((evt) => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropzone.classList.add("dragover");
+      });
+    });
+
+    ["dragleave", "drop"].forEach((evt) => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropzone.classList.remove("dragover");
+      });
+    });
+
+    dropzone.addEventListener("drop", (e) => {
+      const files = e.dataTransfer?.files;
+      if (files && files[0]) {
+        processFile(files[0]);
+      }
+    });
+
+    reprocessBtn.addEventListener("click", () => rebuildOptimizedPdf());
+    restoreAllBtn.addEventListener("click", async () => {
+      excludedPages.clear();
+      syncThumbnailStates();
+      await rebuildOptimizedPdf();
+    });
+
+    Object.values(cropInputs).forEach((el) => {
+      const evtName = el.tagName === "SELECT" || el.type === "checkbox" ? "change" : "input";
+      el.addEventListener(evtName, () => {
+        if (!currentInputBytes) return;
+        clearTimeout(rebuildTimer);
+        rebuildTimer = setTimeout(() => rebuildOptimizedPdf(), 250);
+      });
+    });
+  </script>
+</body>
+</html>
